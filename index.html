@@ -1,0 +1,638 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title data-text="title">Dithering</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono&amp;family=Inter:wght@400;700;750&amp;family=PT+Serif:ital@1&amp;display=swap">
+<style>
+:root{
+  color-scheme:dark;
+  --bg:#111015;
+  --panel:#17151e;
+  --line:#393443;
+  --ink:#f2f0f5;
+  --muted:#c0b5c8;
+  --accent:#be9af8;
+  --violet:#a35cff;
+  --mono:"IBM Plex Mono",Consolas,monospace;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif}
+main{max-width:1180px;margin:auto;padding:clamp(16px,4vw,48px)}
+header,.toolbar,.swatches,.range-label{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header{justify-content:space-between;margin-bottom:26px;padding-bottom:20px;border-bottom:1px solid var(--line)}
+h1{font-size:clamp(40px,7vw,72px);line-height:1;margin:0;letter-spacing:-.065em;font-weight:750}
+h1 span{color:var(--accent);font-family:"PT Serif",Georgia,serif;font-style:italic;font-weight:normal}
+h2{font-size:20px;margin:0 0 12px;letter-spacing:-.025em}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(265px,320px);gap:20px;align-items:start}
+.panel,.stage{border:1px solid var(--line);border-radius:5px;background:var(--panel);padding:16px}
+.stage{
+  position:relative;display:grid;place-items:center;min-height:280px;overflow:hidden;
+  padding:clamp(14px,2.4vw,30px);
+  background:
+    radial-gradient(ellipse at 75% 78%,#a35cff29,transparent 58%),
+    radial-gradient(circle,#bd91b84d 1px,transparent 1.4px) 0 0/19px 19px,
+    #101119;
+}
+.stage::before,.stage::after{
+  content:"";position:absolute;width:10px;height:10px;pointer-events:none;border:solid #be9af890;
+}
+.stage::before{top:8px;left:8px;border-width:1px 0 0 1px}
+.stage::after{right:8px;bottom:8px;border-width:0 1px 1px 0}
+canvas{display:block;width:auto;height:auto;max-width:100%;max-height:62vh;object-fit:contain;image-rendering:pixelated}
+.toolbar{margin-top:12px}
+.status{color:var(--muted);margin:10px 0 0;font:14px/1.5 var(--mono);min-height:1.5em}
+button,select{font:inherit;color:inherit;background:#211e2a;border:1px solid #62566e;border-radius:4px;min-height:42px;padding:7px 12px}
+button{cursor:pointer}
+button:disabled{opacity:.5;cursor:default}
+button:hover:enabled,select:hover{border-color:var(--accent)}
+button[aria-pressed=true]{border-color:var(--accent);color:var(--accent)}
+.primary{background:var(--accent);color:#17111f;border-color:transparent;font-weight:700}
+.primary:hover:enabled{background:#d2b7ff}
+select,input[type=range]{width:100%}
+input[type=range]{accent-color:var(--accent);margin:4px 0 0}
+fieldset{border:0;padding:0;margin:0 0 18px;min-width:0}
+fieldset:last-child{margin-bottom:0}
+fieldset+fieldset{border-top:1px solid var(--line);padding-top:16px}
+label,.range-label{font-size:14px;color:var(--muted)}
+.range-label{justify-content:space-between;margin-top:8px}
+output{color:var(--accent);font-family:var(--mono)}
+.swatches{margin:12px 0}
+.swatch{display:grid;justify-items:center;gap:3px}
+.swatch input{width:37px;height:36px;border:1px solid var(--line);border-radius:4px;padding:2px;background:#282333;cursor:pointer}
+.swatch button{min-height:28px;padding:0 9px}
+:focus-visible{outline:2px solid var(--violet);outline-offset:3px}
+@media(max-width:720px){.layout{grid-template-columns:1fr}.stage{min-height:170px}canvas{max-height:52vh}header{margin-bottom:16px}}
+[hidden]{display:none!important}
+#gifPreview{max-width:100%;max-height:62vh;object-fit:contain;image-rendering:pixelated}
+#downloadGif{padding:8px 12px;border-radius:4px;background:var(--accent);color:var(--bg);text-decoration:none;font-weight:700}
+@media(max-width:720px){#gifPreview{max-height:52vh}}
+
+.header-actions{display:flex;gap:8px;align-items:center}
+h1 b{font:inherit}
+#language{font:14px var(--mono);color:var(--muted)}
+html[lang=en] #language [lang=en],html[lang=ru] #language [lang=ru]{color:var(--ink);font-weight:bold;text-decoration:underline;text-underline-offset:4px}
+.back{display:none;color:var(--accent)}
+@media(max-width:720px){.back{display:inline-flex;align-items:center;min-height:44px}.layout>*{min-width:0}input[type=range]{min-height:30px}}
+</style>
+<script src="https://telegram.org/js/telegram-web-app.js" defer></script>
+</head>
+<body>
+<main>
+<header><h1><b data-text="title">Dithering</b><span aria-hidden="true">.</span></h1><div class="header-actions"><button id="language" type="button" aria-label="Switch to Russian"><span lang="en">EN</span> / <span lang="ru">RU</span></button><button id="open" class="primary" data-text="open">Open photo</button><input id="file" type="file" accept="image/*" hidden></div></header>
+<div class="layout">
+<section id="preview" data-aria="preview" aria-label="Preview">
+<div class="stage"><canvas id="view" data-aria="canvas" aria-label="Photo preview"></canvas><img id="gifPreview" data-alt="animated" alt="Looping GIF preview" hidden></div>
+<div class="toolbar"><button id="compare" aria-pressed="false" data-text="compare">Show original</button><button id="save" data-text="save">Download PNG</button><button id="gif" data-text="gif">Create GIF</button><a id="downloadGif" hidden data-text="download">Download GIF</a><button id="demo" data-text="demo">Try example</button></div>
+<p class="status" id="status" role="status"></p>
+</section>
+<section class="panel" data-aria="settings" aria-label="Settings">
+<form id="settings">
+<fieldset><h2 data-text="palette">Palette</h2><label for="preset" data-text="preset">Color preset</label>
+<select id="preset"><option value="retro" data-text="retro">Pocket console</option><option value="mono" data-text="mono">Black & white</option><option value="sun" data-text="sun">Sunset</option><option value="cold" data-text="cold">Ice</option><option value="custom" data-text="custom">Custom palette</option></select>
+<div id="swatches" class="swatches"></div><button id="add" type="button" data-text="add">Add color</button>
+</fieldset>
+<fieldset><h2 data-text="adjust">Adjustments</h2><label for="method" data-text="method">Algorithm</label>
+<select id="method"><option value="bayer" data-text="bayer">Bayer 4 × 4</option><option value="floyd" data-text="floyd">Floyd–Steinberg</option><option value="atkinson" data-text="atkinson">Atkinson</option><option value="none" data-text="none">Palette only</option></select>
+<label class="range-label" for="strength" data-text="strength">Dither strength <output id="strengthValue"></output></label><input id="strength" type="range" min="0" max="100" value="65">
+<label class="range-label" for="pixel" data-text="pixel">Pixel size <output id="pixelValue"></output></label><input id="pixel" type="range" min="1" max="16" value="4">
+<label class="range-label" for="brightness" data-text="brightness">Brightness <output id="brightnessValue"></output></label><input id="brightness" type="range" min="-100" max="100" value="0">
+<label class="range-label" for="contrast" data-text="contrast">Contrast <output id="contrastValue"></output></label><input id="contrast" type="range" min="-80" max="100" value="0">
+</fieldset>
+<fieldset><h2 data-text="animation">Animation</h2><label for="gifStyle" data-text="style">Motion style</label><select id="gifStyle"><option value="rain" data-text="rain">Dripping strokes</option><option value="ember" data-text="ember">Broken contours</option></select></fieldset><a class="back" href="#preview" data-text="back">Back to preview</a></form>
+</section>
+</div>
+</main>
+<script>
+const byId = id => document.getElementById(id);
+const view = byId('view');
+const result = document.createElement('canvas');
+const sample = document.createElement('canvas');
+const presets = {
+  retro: ['#142e27','#396544','#85a85c','#e4efad'],
+  mono: ['#111111','#f7f7f7'],
+  sun: ['#231733','#6e2b63','#ca4967','#ff905e','#fce0a2'],
+  cold: ['#121d3b','#28476c','#477b9a','#94c8c9','#ebfafa']
+};
+const matrix = [0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5];
+const kernels = {
+  floyd: [[1,0,7/16],[-1,1,3/16],[0,1,5/16],[1,1,1/16]],
+  atkinson: [[1,0,1/8],[2,0,1/8],[-1,1,1/8],[0,1,1/8],[1,1,1/8],[0,2,1/8]]
+};
+const clamp = number => Math.min(255, Math.max(0, number));
+const rgb = hex => [1,3,5].map(index => parseInt(hex.slice(index,index+2),16));
+let palette = [...presets.retro];
+let sourcePalette;
+let original = false;
+let frame;
+let loadId = 0;
+let imageName = 'example';
+
+const messages = {
+  title: ["Dithering","Дизеринг"],
+  open: ["Open photo","Открыть фото"],
+  compare: ["Show original","Показать оригинал"],
+  result: ["Show result","Показать результат"],
+  save: ["Download PNG","Скачать PNG"],
+  gif: ["Create GIF","Создать GIF"],
+  download: ["Download GIF","Скачать GIF"],
+  demo: ["Try example","Пример"],
+  palette: ["Palette","Палитра"],
+  preset: ["Color preset","Набор цветов"],
+  retro: ["Pocket console","Карманная консоль"],
+  mono: ["Black & white","Чёрно-белая"],
+  sun: ["Sunset","Закат"],
+  cold: ["Ice","Лёд"],
+  custom: ["Custom palette","Своя палитра"],
+  add: ["Add color","Добавить цвет"],
+  adjust: ["Adjustments","Обработка"],
+  method: ["Algorithm","Алгоритм"],
+  bayer: ["Bayer 4 × 4","Байер 4 × 4"],
+  floyd: ["Floyd–Steinberg","Флойд — Стейнберг"],
+  atkinson: ["Atkinson","Аткинсон"],
+  none: ["Palette only","Только палитра"],
+  strength: ["Dither strength","Сила дизеринга"],
+  pixel: ["Pixel size","Размер пикселя"],
+  brightness: ["Brightness","Яркость"],
+  contrast: ["Contrast","Контраст"],
+  animation: ["Animation","Анимация"],
+  style: ["Motion style","Рисунок движения"],
+  rain: ["Dripping strokes","Стекающие штрихи"],
+  ember: ["Broken contours","Рваные контуры"],
+  preview: ["Preview","Предпросмотр"],
+  canvas: ["Photo preview","Предпросмотр фотографии"],
+  animated: ["Looping GIF preview","Предпросмотр зацикленного GIF"],
+  settings: ["Settings","Настройки"],
+  color: ["Color","Цвет"],
+  remove: ["Remove color","Удалить цвет"],
+  ready: ["Processed on your device","Обработка на устройстве"],
+  loading: ["Opening photo…","Открываю фото…"],
+  badPhoto: ["Couldn’t open this photo. Try JPEG, PNG or WebP.","Не удалось открыть фото. Попробуйте JPEG, PNG или WebP."],
+  badPng: ["Couldn’t create the PNG.","Не удалось создать PNG."],
+  badGif: ["Couldn’t create the GIF. Please try again.","Не удалось создать GIF. Попробуйте ещё раз."],
+  creating: ["Creating GIF","Создаю GIF"],
+  switch: ["Switch to Russian","Переключить на английский"],
+  back: ["Back to preview","К предпросмотру"]
+};
+
+let language='en';
+try { if(localStorage.getItem('dithering.language')==='ru') language='ru'; } catch {}
+let statusKey='ready';
+let gifProgress='';
+function t(key){ return messages[key][language==='ru' ? 1 : 0]; }
+function setStatus(key){
+  statusKey=key;
+  const size=sample.width+' × '+sample.height+' px · ';
+  byId('status').textContent=(key==='ready' ? size : '')+t(key);
+}
+function refreshActions(){
+  byId('compare').textContent=t(original ? 'result' : 'compare');
+  byId('gif').textContent=gifProgress ? t('creating')+' · '+gifProgress : t('gif');
+}
+function applyLanguage(){
+  document.documentElement.lang=language;
+  document.title=t('title');
+  for(const element of document.querySelectorAll('[data-text]')){
+    // Range labels also contain a live output.
+    element.firstChild.nodeValue=t(element.dataset.text)+(element.querySelector('output') ? ' ' : '');
+  }
+  for(const element of document.querySelectorAll('[data-aria]')) element.setAttribute('aria-label',t(element.dataset.aria));
+  for(const element of document.querySelectorAll('[data-alt]')) element.alt=t(element.dataset.alt);
+  const toggle=byId('language');
+  toggle.title=toggle.ariaLabel=t('switch');
+  paintPalette();
+  refreshActions();
+  setStatus(statusKey);
+}
+byId('language').onclick=()=>{
+  language=language==='en' ? 'ru' : 'en';
+  try { localStorage.setItem('dithering.language',language); } catch {}
+  applyLanguage();
+};
+
+function paintPalette() {
+  byId('swatches').replaceChildren(...palette.map((hex, index) => {
+    const swatch = document.createElement('div');
+    swatch.className = 'swatch';
+    const color = document.createElement('input');
+    color.type = 'color';
+    color.value = hex;
+    color.setAttribute('aria-label', t('color')+' ' + (index + 1));
+    color.oninput = () => {
+      palette[index] = color.value;
+      byId('preset').value = 'custom';
+    };
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.textContent = '×';
+    remove.disabled = palette.length <= 1;
+    remove.setAttribute('aria-label', t('remove')+' ' + (index + 1));
+    remove.onclick = () => {
+      palette.splice(index,1);
+      customPalette();
+    };
+    swatch.append(color,remove);
+    return swatch;
+  }));
+  byId('add').disabled = palette.length >= 16;
+}
+
+function colorsFromPhoto() {
+  if(sourcePalette) return [...sourcePalette];
+  const thumbnail=document.createElement('canvas');
+  const scale=Math.min(1,144/Math.max(sample.width,sample.height));
+  thumbnail.width=Math.max(1,Math.round(sample.width*scale));
+  thumbnail.height=Math.max(1,Math.round(sample.height*scale));
+  const ctx=thumbnail.getContext('2d');
+  // Sample actual source pixels, including their alpha, before applying any effects.
+  ctx.imageSmoothingEnabled=false;
+  ctx.drawImage(sample,0,0,thumbnail.width,thumbnail.height);
+  const {data}=ctx.getImageData(0,0,thumbnail.width,thumbnail.height);
+  const histogram=new Map();
+  for(let i=0;i<data.length;i+=4){
+    if(!data[i+3]) continue;
+    const key=(data[i]<<16)|(data[i+1]<<8)|data[i+2];
+    histogram.set(key,(histogram.get(key)||0)+data[i+3]/255);
+  }
+  const points=Array.from(histogram,([key,weight])=>({
+    rgb:[key>>16,(key>>8)&255,key&255],weight
+  })).sort((a,b)=>b.weight-a.weight);
+  if(!points.length) return ['#000000'];
+  function distance(a,b){
+    return .299*(a[0]-b[0])**2+.587*(a[1]-b[1])**2+.114*(a[2]-b[2])**2;
+  }
+  // Weighted median cut: split the group with the most unexplained color variance.
+  function group(members){
+    const weight=members.reduce((sum,p)=>sum+p.weight,0);
+    const mean=[0,1,2].map(c=>members.reduce((sum,p)=>sum+p.rgb[c]*p.weight,0)/weight);
+    const variance=mean.map((v,c)=>members.reduce((sum,p)=>sum+(p.rgb[c]-v)**2*p.weight,0));
+    const axis=variance.indexOf(Math.max(...variance));
+    return {members,weight,mean,axis,score:members.length>1 ? variance[axis] : 0};
+  }
+  const groups=[group(points)];
+  while(groups.length<5){
+    groups.sort((a,b)=>b.score-a.score);
+    const current=groups[0];
+    if(!current.score) break;
+    const sorted=current.members.sort((a,b)=>a.rgb[current.axis]-b.rgb[current.axis]);
+    let split=0,weight=0;
+    while(split<sorted.length-1 && weight<current.weight/2) weight+=sorted[split++].weight;
+    groups.splice(0,1,group(sorted.slice(0,split)),group(sorted.slice(split)));
+  }
+  sourcePalette=groups.sort((a,b)=>b.weight-a.weight).map(({members,mean})=>{
+    const best=members.reduce((a,b)=>distance(a.rgb,mean)<=distance(b.rgb,mean) ? a : b);
+    return '#'+best.rgb.map(channel=>channel.toString(16).padStart(2,'0')).join('');
+  });
+  return [...sourcePalette];
+}
+
+function customPalette() {
+  byId('preset').value = 'custom';
+  paintPalette();
+  schedule();
+}
+
+function nearest(r,g,b,colors) {
+  let best = colors[0];
+  let distance = Infinity;
+  for (const color of colors) {
+    const score = .299*(r-color[0])**2 + .587*(g-color[1])**2 + .114*(b-color[2])**2;
+    if (score < distance) {
+      best = color;
+      distance = score;
+    }
+  }
+  return best;
+}
+
+function dither(data,width,height,colors,method,strength,brightness,contrast) {
+  const values = new Float32Array(data.length);
+  for (let i=0; i<data.length; i+=4) {
+    for (let c=0; c<3; c++) values[i+c] = clamp((data[i+c]-128)*contrast+128+brightness);
+  }
+  const kernel = kernels[method];
+  for (let y=0; y<height; y++) {
+    for (let x=0; x<width; x++) {
+      const i = (y*width+x)*4;
+      if (!data[i+3]) continue;
+      const offset = method === 'bayer' ? ((matrix[(y%4)*4+x%4]+.5)/16-.5)*140*strength : 0;
+      const color = nearest(clamp(values[i]+offset),clamp(values[i+1]+offset),clamp(values[i+2]+offset),colors);
+      for (let c=0; c<3; c++) data[i+c] = color[c];
+      if (!kernel || !strength) continue;
+      for (const [dx,dy,weight] of kernel) {
+        const nx=x+dx, ny=y+dy;
+        if (nx<0 || nx>=width || ny>=height) continue;
+        const j=(ny*width+nx)*4;
+        if (!data[j+3]) continue;
+        for (let c=0; c<3; c++) values[j+c] += (clamp(values[i+c])-color[c])*weight*strength;
+      }
+    }
+  }
+}
+
+function render() {
+  const pixel = +byId('pixel').value;
+  const width = Math.ceil(sample.width/pixel);
+  const height = Math.ceil(sample.height/pixel);
+  const reduced = document.createElement('canvas');
+  reduced.width = width;
+  reduced.height = height;
+  const context = reduced.getContext('2d',{willReadFrequently:true});
+  context.drawImage(sample,0,0,width,height);
+  const pixels = context.getImageData(0,0,width,height);
+  dither(pixels.data,width,height,palette.map(rgb),byId('method').value,+byId('strength').value/100,+byId('brightness').value,1+byId('contrast').value/100);
+  context.putImageData(pixels,0,0);
+  result.width = sample.width;
+  result.height = sample.height;
+  const output = result.getContext('2d');
+  output.imageSmoothingEnabled=false;
+  output.drawImage(reduced,0,0,result.width,result.height);
+  show();
+  return pixels;
+}
+
+function show() {
+  const source = original ? sample : result;
+  view.width=source.width;
+  view.height=source.height;
+  view.getContext('2d').drawImage(source,0,0);
+  byId('compare').setAttribute('aria-pressed',String(original));
+  refreshActions();
+}
+
+function schedule() { clearGif();
+  for (const [id,unit] of [['pixel',' px'],['strength','%'],['brightness',''],['contrast','']]) {
+    byId(id+'Value').value=byId(id).value+unit;
+  }
+  byId('strength').disabled=byId('method').value==='none';
+  cancelAnimationFrame(frame);
+  frame=requestAnimationFrame(render);
+}
+
+function setSource(image,width,height,name) {
+  const scale=Math.min(1,1600/Math.max(width,height));
+  sample.width=Math.max(1,Math.round(width*scale));
+  sample.height=Math.max(1,Math.round(height*scale));
+  sample.getContext('2d').drawImage(image,0,0,sample.width,sample.height);
+  original=false;
+  imageName=name;
+  sourcePalette=undefined;
+  if(byId('preset').value==='custom'){
+    palette=colorsFromPhoto();
+    paintPalette();
+  }
+  setStatus('ready');
+  schedule();
+}
+
+function demo() {
+  loadId++;
+  const canvas=document.createElement('canvas');
+  canvas.width=900;
+  canvas.height=570;
+  const ctx=canvas.getContext('2d');
+  const sky=ctx.createLinearGradient(0,0,0,570);
+  sky.addColorStop(0,'#2f3156');
+  sky.addColorStop(.59,'#f1ae83');
+  sky.addColorStop(1,'#36545e');
+  ctx.fillStyle=sky;
+  ctx.fillRect(0,0,900,570);
+  const halo=ctx.createRadialGradient(650,222,20,650,222,105);
+  halo.addColorStop(0,'#fff2c2');
+  halo.addColorStop(.65,'#ffc386');
+  halo.addColorStop(1,'#ffc38600');
+  ctx.fillStyle=halo;
+  ctx.fillRect(530,102,240,240);
+  ctx.fillStyle='#ffe2a3';
+  ctx.beginPath();
+  ctx.arc(650,222,52,0,Math.PI*2);
+  ctx.fill();
+  for(let ridge=0;ridge<5;ridge++){
+    const slope=ctx.createLinearGradient(0,260+ridge*40,0,570);
+    slope.addColorStop(0,['#92808a','#737482','#626976','#465965','#293f4c'][ridge]);
+    slope.addColorStop(1,'#182c35');
+    ctx.fillStyle=slope;
+    ctx.beginPath();
+    ctx.moveTo(0,570);
+    for(let x=0;x<=900;x+=5){
+      const y=275+ridge*43+Math.sin(x/135+ridge*.8)*44+Math.sin(x/42+ridge)*17+Math.sin(x/14)*4;
+      ctx.lineTo(x,y);
+    }
+    ctx.lineTo(900,570);
+    ctx.fill();
+  }
+  setSource(canvas,900,570,'example');
+}
+
+byId('settings').oninput=()=>{original=false; schedule();};
+byId('settings').onsubmit=event=>event.preventDefault();
+byId('preset').onchange=event=>{
+  const preset=presets[event.target.value];
+  palette=preset ? [...preset] : colorsFromPhoto();
+  paintPalette();
+  schedule();
+};
+byId('add').onclick=()=>{
+  if(palette.length>=16) return;
+  palette.push('#a0a0a0');
+  customPalette();
+  byId('swatches').lastElementChild.querySelector('input').focus();
+};
+byId('compare').onclick=()=>{
+  clearGif(); original=!original;
+  show();
+};
+byId('demo').onclick=demo;
+byId('open').onclick=()=>byId('file').click();
+byId('file').onchange=event=>{
+  const file=event.target.files[0];
+  event.target.value='';
+  if(!file) return;
+  const request=++loadId;
+  const url=URL.createObjectURL(file);
+  const img=new Image();
+  setStatus('loading');
+  img.onload=()=>{
+    URL.revokeObjectURL(url);
+    if(request===loadId) setSource(img,img.naturalWidth,img.naturalHeight,file.name.replace(/\.[^.]+$/,'') || 'photo');
+  };
+  img.onerror=()=>{
+    URL.revokeObjectURL(url);
+    if(request===loadId) setStatus('badPhoto');
+  };
+  img.src=url;
+};
+byId('save').onclick=()=>{
+  cancelAnimationFrame(frame);
+  render();
+  const filename=imageName+'-dithering.png';
+  result.toBlob(blob=>{
+    if(!blob){
+      setStatus('badPng');
+      return;
+    }
+    const url=URL.createObjectURL(blob);
+    const link=document.createElement('a');
+    link.href=url;
+    link.download=filename;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(()=>URL.revokeObjectURL(url),60000);
+  },'image/png');
+};
+let gifRevision=0;
+function clearGif(){
+  gifRevision++;
+  const preview=byId('gifPreview');
+  const download=byId('downloadGif');
+  if(download.hasAttribute('href')) URL.revokeObjectURL(download.href);
+  download.hidden=true;
+  download.removeAttribute('href');
+  preview.hidden=true;
+  preview.removeAttribute('src');
+  view.hidden=false;
+}
+function contourAnimation(rgba,w,h,red,colors,strength){
+  const light=new Float32Array(w*h);
+  const background=new Uint8Array(w*h);
+  const lookup=new Map(colors.map(([r,g,b],i)=>[(r<<16)|(g<<8)|b,i+1]));
+  for(let i=0;i<light.length;i++){
+    const j=i*4;
+    light[i]=(rgba[j]*.299+rgba[j+1]*.587+rgba[j+2]*.114)*rgba[j+3]/255;
+    background[i]=rgba[j+3]>=128 ? lookup.get((rgba[j]<<16)|(rgba[j+1]<<8)|rgba[j+2]) : 0;
+  }
+  let seed=8123;
+  function random(){
+    seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+    return seed/4294967296;
+  }
+  const marks=[];
+  const radius=1;
+  const spatialScale=Math.max(.65,Math.min(w,h)/420);
+  for(let y=0;y<h;y++) for(let x=0;x<w;x++){
+    const i=y*w+x;
+    if(!background[i]) continue;
+    const gx=light[y*w+Math.min(w-1,x+radius)]-light[y*w+Math.max(0,x-radius)];
+    const gy=light[Math.min(h-1,y+radius)*w+x]-light[Math.max(0,y-radius)*w+x];
+    const edge=Math.hypot(gx,gy);
+    const density=Math.min(.79, (edge/(50*radius))**1.25*.36 + .023*(light[i]/255)**3);
+    if(random()>density*(.5+strength/100)) continue;
+    const tangentX=-gy/(edge||1), tangentY=gx/(edge||1);
+    const falling=!red && random()<.48;
+    const dx=falling ? 0 : tangentX;
+    const dy=falling ? 1 : tangentY;
+    marks.push({x,y,dx,dy,color:background[i],phase:random(),travel:(2+random()*(falling?17:6))*spatialScale,
+      length:Math.max(1,Math.round((1+random()*(falling?6:3))*spatialScale))});
+  }
+  return time=>{
+    const pixels=background.slice();
+    for(const mark of marks){
+      const t=(time+mark.phase)%1;
+      if(t>.85) continue;
+      const distance=mark.travel*t;
+      for(let j=0;j<mark.length;j++){
+        const x=Math.round(mark.x+mark.dx*(distance-j));
+        const y=Math.round(mark.y+mark.dy*(distance-j));
+        if(x>=0 && y>=0 && x<w && y<h && background[y*w+x]) pixels[y*w+x]=mark.color;
+      }
+    }
+    return pixels;
+  };
+}
+async function exportGif() {
+  clearGif();
+  original=false;
+  const revision=gifRevision;
+  const button = byId('gif');
+  button.disabled = true;
+  try {
+    const grid=render();
+    const w=result.width, h=result.height;
+    const red=byId('gifStyle').value==='ember';
+    const frames=red ? 12 : 24;
+    const colors=palette.map(rgb);
+    const name=imageName;
+    const drawFrame=contourAnimation(grid.data,grid.width,grid.height,red,colors,+byId('strength').value);
+    const columns=Uint16Array.from({length:w},(_,x)=>Math.floor((x+.5)*grid.width/w));
+    const word = n => [n & 255,n >> 8];
+    const ascii = s => Array.from(s,c=>c.charCodeAt(0));
+    const table = new Uint8Array(768);
+    colors.forEach((c,i)=>table.set(c,3*(i+1)));
+    const chunks = [new Uint8Array([...ascii('GIF89a'),...word(w),...word(h),247,0,0]),table,
+      new Uint8Array([33,255,11,...ascii('NETSCAPE2.0'),3,1,0,0,0])];
+    for (let frame=0;frame<frames;frame++) {
+      gifProgress=(frame+1)+'/'+frames;
+      refreshActions();
+      await new Promise(resolve=>setTimeout(resolve,0));
+      chunks.push(new Uint8Array([33,249,4,9,4,0,0,0,44,0,0,0,0,...word(w),...word(h),0,8]));
+      // Clear at 510 dictionary entries so all GIF LZW codes fit in nine bits.
+      const bytes=[];
+      const dictionary=new Map();
+      let bits=0,buffer=0,nextCode=258,phrase=-1;
+      function code(value){
+        buffer |= value << bits;
+        bits+=9;
+        while(bits>=8){bytes.push(buffer & 255);buffer>>>=8;bits-=8;}
+      }
+      code(256);
+      if(revision!==gifRevision) return;
+      const pixels=drawFrame(frame/frames);
+      for(let y=0;y<h;y++){
+        const row=Math.floor((y+.5)*grid.height/h)*grid.width;
+        for(let x=0;x<w;x++){
+          const symbol=pixels[row+columns[x]];
+          if(phrase<0){phrase=symbol;continue;}
+          const key=(phrase<<8)|symbol;
+          const combined=dictionary.get(key);
+          if(combined!==undefined){phrase=combined;continue;}
+          code(phrase);
+          dictionary.set(key,nextCode++);
+          if(nextCode===510){
+            code(256);
+            dictionary.clear();
+            nextCode=258;
+          }
+          phrase=symbol;
+        }
+      }
+      code(phrase);
+      code(257);
+      if(bits) bytes.push(buffer);
+      const packed=Uint8Array.from(bytes);
+      for(let i=0;i<packed.length;i+=255){
+        const block=packed.subarray(i,i+255);
+        chunks.push(Uint8Array.of(block.length),block);
+      }
+      chunks.push(Uint8Array.of(0));
+    }
+    chunks.push(Uint8Array.of(59));
+    const url=URL.createObjectURL(new Blob(chunks,{type:'image/gif'}));
+    const preview=byId('gifPreview');
+    const download=byId('downloadGif');
+    download.href=url;
+    download.download=name+'-dithering.gif';
+    preview.src=url;
+    preview.width=view.width;
+    preview.hidden=false;
+    view.hidden=true;
+    download.hidden=false;
+  } catch {
+    setStatus('badGif');
+  } finally {
+    button.disabled=false;
+    gifProgress='';
+    refreshActions();
+  }
+}
+byId('gif').onclick=exportGif;
+document.addEventListener('DOMContentLoaded',()=>{
+  window.Telegram?.WebApp?.ready();
+  window.Telegram?.WebApp?.expand();
+});
+applyLanguage();
+demo();
+</script>
+</body>
+</html>
